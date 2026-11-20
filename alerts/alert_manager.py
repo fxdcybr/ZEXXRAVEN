@@ -10,10 +10,13 @@ def save_alert(finding):
     title = finding.get("title", "Untitled Alert")
     severity = finding.get("severity", "Info")
 
-    source = (
-        f"{finding.get('process_name', 'Unknown process')} "
-        f"(PID: {finding.get('pid', 'Unknown')})"
-    )
+    source = finding.get("source")
+
+    if not source:
+        source = (
+            f"{finding.get('process_name', 'Unknown process')} "
+            f"(PID: {finding.get('pid', 'Unknown')})"
+        )
 
     # Check for an existing unresolved alert
     with closing(get_connection()) as connection:
