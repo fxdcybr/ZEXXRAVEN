@@ -1,11 +1,17 @@
+import os
+import time
+from pathlib import Path
 from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
 from monitoring.files.hashing import calculate_file_hash
-from database.file_db import record_file_event, update_monitored_file
+from database.file_db import (
+    record_file_event,
+    update_monitored_file,
+    get_monitored_file,
+    get_all_monitored_files
+)
 from alerts.alert_manager import save_alert
-from pathlib import Path
 from config import EXCLUDED_DIRECTORIES, FILE_MONITOR_RECURSIVE
-import time
 
 
 class FileMonitorHandler(FileSystemEventHandler):
@@ -16,19 +22,138 @@ class FileMonitorHandler(FileSystemEventHandler):
         path = Path(filepath)
         return any(part in EXCLUDED_DIRECTORIES for part in path.parts)
 
+    def normalize_path(self, filepath):
+        return os.path.normcase(str(Path(filepath).resolve()))
+
+    def is_inside_directory(self, filepath, directory):
+        try:
+            return os.path.commonpath(
+                [self.normalize_path(filepath), self.normalize_path(directory)]
+            ) == self.normalize_path(directory)
+        except ValueError:
+            return False
+
     def establish_baseline(self, directory):
         directory = Path(directory)
+        baseline_count = 0
+        current_files = set()
 
+        # Scan currently existing files
         for file_path in directory.rglob("*"):
-            if file_path.is_file() and not self.is_excluded(file_path):
-                file_hash = calculate_file_hash(file_path)
+            if not file_path.is_file() or self.is_excluded(file_path):
+                continue
 
-                if file_hash:
-                    filepath = str(file_path)
-                    self.file_hashes[filepath] = file_hash
-                    update_monitored_file(filepath, file_hash)
+            file_hash = calculate_file_hash(file_path)
 
-        print(f"[*] Baseline established for {len(self.file_hashes)} files")
+            if not file_hash:
+                continue
+
+            filepath = str(file_path)
+            normalized_path = self.normalize_path(filepath)
+            current_files.add(normalized_path)
+
+            existing_record = get_monitored_file(filepath)
+
+            # Detect modifications that happened while offline
+            if existing_record and existing_record["status"] == "Monitored":
+                previous_hash = existing_record["hash_value"]
+
+                if previous_hash != file_hash:
+                    record_file_event(
+                        "Modified While Offline",
+                        filepath,
+                        severity="Medium",
+                        details={
+                            "previous_hash": previous_hash,
+                            "current_hash": file_hash
+                        }
+                    )
+
+                    finding = {
+                        "title": "File Integrity Change Detected While Offline",
+                        "severity": "Medium",
+                        "source": f"File Integrity Monitoring: {filepath}",
+                        "description": (
+                            "A monitored file changed while ZEXXRAVEN "
+                            "was not running. Its SHA-256 hash differs "
+                            "from the previously stored baseline."
+                        ),
+                        "evidence": {
+                            "filepath": filepath,
+                            "previous_hash": previous_hash,
+                            "current_hash": file_hash
+                        }
+                    }
+
+                    alert_result = save_alert(finding)
+
+                    print(f"[!] OFFLINE INTEGRITY CHANGE DETECTED: {filepath}")
+                    print(f"    Previous hash: {previous_hash}")
+                    print(f"    Current hash:  {file_hash}")
+                    print(f"    Alert ID: {alert_result['alert_id']}")
+
+                    if alert_result["duplicate"]:
+                        print("    Existing alert reused (duplicate suppressed)")
+
+            # Store current state as the new baseline
+            self.file_hashes[filepath] = file_hash
+            update_monitored_file(filepath, file_hash)
+            baseline_count += 1
+
+        # Detect files deleted while ZEXXRAVEN was offline
+        previous_files = get_all_monitored_files()
+
+        for record in previous_files:
+            filepath = record["filepath"]
+
+            if not self.is_inside_directory(filepath, directory):
+                continue
+
+            if self.is_excluded(filepath):
+                continue
+
+            normalized_path = self.normalize_path(filepath)
+
+            if normalized_path not in current_files:
+                previous_hash = record["hash_value"]
+
+                record_file_event(
+                    "Deleted While Offline",
+                    filepath,
+                    severity="Medium",
+                    details={"previous_hash": previous_hash}
+                )
+
+                finding = {
+                    "title": "Monitored File Deleted While Offline",
+                    "severity": "Medium",
+                    "source": f"File Integrity Monitoring: {filepath}",
+                    "description": (
+                        "A monitored file was deleted while ZEXXRAVEN "
+                        "was not running."
+                    ),
+                    "evidence": {
+                        "filepath": filepath,
+                        "previous_hash": previous_hash
+                    }
+                }
+
+                alert_result = save_alert(finding)
+
+                # Mark as deleted to prevent repeat detection
+                update_monitored_file(
+                    filepath,
+                    previous_hash,
+                    status="Deleted"
+                )
+
+                print(f"[-] OFFLINE FILE DELETION DETECTED: {filepath}")
+                print(f"    Alert ID: {alert_result['alert_id']}")
+
+                if alert_result["duplicate"]:
+                    print("    Existing alert reused (duplicate suppressed)")
+
+        print(f"[*] Baseline established for {baseline_count} files")
 
     def on_created(self, event):
         if event.is_directory or self.is_excluded(event.src_path):

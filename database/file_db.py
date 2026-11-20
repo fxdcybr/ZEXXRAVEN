@@ -6,7 +6,6 @@ from database.db import get_connection
 def record_file_event(event_type, filepath, severity="Info", details=None):
     timestamp = datetime.now(timezone.utc).isoformat()
     description = f"File {event_type.lower()}: {filepath}"
-
     with closing(get_connection()) as connection:
         with connection:
             connection.execute(
@@ -29,7 +28,6 @@ def record_file_event(event_type, filepath, severity="Info", details=None):
 
 def update_monitored_file(filepath, hash_value, status="Monitored"):
     timestamp = datetime.now(timezone.utc).isoformat()
-
     with closing(get_connection()) as connection:
         with connection:
             connection.execute(
@@ -45,3 +43,26 @@ def update_monitored_file(filepath, hash_value, status="Monitored"):
                 """,
                 (filepath, hash_value, timestamp, status)
             )
+
+def get_monitored_file(filepath):
+    with closing(get_connection()) as connection:
+        row = connection.execute(
+            """
+            SELECT *
+            FROM monitored_files
+            WHERE filepath = ?
+            """,
+            (filepath,)
+        ).fetchone()
+        return dict(row) if row else None
+
+def get_all_monitored_files():
+    with closing(get_connection()) as connection:
+        rows = connection.execute(
+            """
+            SELECT *
+            FROM monitored_files
+            WHERE status = 'Monitored'
+            """
+        ).fetchall()
+        return [dict(row) for row in rows]
