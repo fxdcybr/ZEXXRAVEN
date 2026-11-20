@@ -4,6 +4,7 @@ from monitoring.files.hashing import calculate_file_hash
 from database.file_db import record_file_event, update_monitored_file
 from alerts.alert_manager import save_alert
 from pathlib import Path
+from config import EXCLUDED_DIRECTORIES, FILE_MONITOR_RECURSIVE
 import time
 
 
@@ -11,11 +12,15 @@ class FileMonitorHandler(FileSystemEventHandler):
     def __init__(self):
         self.file_hashes = {}
 
+    def is_excluded(self, filepath):
+        path = Path(filepath)
+        return any(part in EXCLUDED_DIRECTORIES for part in path.parts)
+
     def establish_baseline(self, directory):
         directory = Path(directory)
 
         for file_path in directory.rglob("*"):
-            if file_path.is_file():
+            if file_path.is_file() and not self.is_excluded(file_path):
                 file_hash = calculate_file_hash(file_path)
 
                 if file_hash:
@@ -26,7 +31,7 @@ class FileMonitorHandler(FileSystemEventHandler):
         print(f"[*] Baseline established for {len(self.file_hashes)} files")
 
     def on_created(self, event):
-        if event.is_directory:
+        if event.is_directory or self.is_excluded(event.src_path):
             return
 
         file_hash = calculate_file_hash(event.src_path)
@@ -44,7 +49,7 @@ class FileMonitorHandler(FileSystemEventHandler):
         print(f"[+] File created: {event.src_path}")
 
     def on_modified(self, event):
-        if event.is_directory:
+        if event.is_directory or self.is_excluded(event.src_path):
             return
 
         new_hash = calculate_file_hash(event.src_path)
@@ -99,7 +104,7 @@ class FileMonitorHandler(FileSystemEventHandler):
             update_monitored_file(event.src_path, new_hash)
 
     def on_deleted(self, event):
-        if event.is_directory:
+        if event.is_directory or self.is_excluded(event.src_path):
             return
 
         old_hash = self.file_hashes.pop(event.src_path, None)
@@ -147,7 +152,11 @@ def start_file_monitor(directory):
     handler.establish_baseline(directory)
 
     observer = Observer()
-    observer.schedule(handler, directory, recursive=True)
+    observer.schedule(
+        handler,
+        directory,
+        recursive=FILE_MONITOR_RECURSIVE
+    )
     observer.start()
 
     print(f"[*] Monitoring directory: {directory}")
