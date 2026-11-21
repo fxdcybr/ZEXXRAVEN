@@ -1,38 +1,48 @@
+import tempfile
 from pathlib import Path
-from database.db import initialize_database
+from database.db import initialize_database, get_connection
 from database.file_db import update_monitored_file, get_monitored_file
 from monitoring.files.hashing import calculate_file_hash
 from monitoring.files.file_monitor import FileMonitorHandler
 
-initialize_database()
+def test_offline_deletion_detection():
+    initialize_database()
 
-test_directory = Path("tests/fim_offline_deletion_test")
-test_directory.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir="tests", prefix="fim_offline_deletion_") as temp_directory:
+        test_directory = Path(temp_directory)
+        test_file = test_directory / "deleted_file.txt"
+        filepath = str(test_file)
 
-test_file = test_directory / "deleted_file.txt"
-test_file.write_text("This file should be detected as deleted")
+        try:
+            test_file.write_text(
+                "This file should be detected as deleted",
+                encoding="utf-8"
+            )
 
-# Store its original baseline
-original_hash = calculate_file_hash(test_file)
-update_monitored_file(str(test_file), original_hash)
+            original_hash = calculate_file_hash(test_file)
+            update_monitored_file(filepath, original_hash)
 
-print("[+] Original file baseline stored")
+            test_file.unlink()
 
-# Simulate shutdown: delete the file while monitoring is offline
-test_file.unlink()
+            handler = FileMonitorHandler()
+            handler.establish_baseline(test_directory)
 
-print("[+] File deleted while ZEXXRAVEN was offline")
+            record = get_monitored_file(filepath)
 
-# Simulate startup
-handler = FileMonitorHandler()
-handler.establish_baseline(test_directory)
-
-# Verify the database status
-record = get_monitored_file(str(test_file))
-
-assert record is not None
-assert record["status"] == "Deleted"
-
-print("[+] Offline deletion successfully detected")
-print("[+] Database status:", record["status"])
-print("[+] Offline deletion test passed!")
+            assert record is not None
+            assert record["status"] == "Deleted"
+        finally:
+            with get_connection() as connection:
+                with connection:
+                    connection.execute(
+                        "DELETE FROM events WHERE description LIKE ?",
+                        (f"%{filepath}%",)
+                    )
+                    connection.execute(
+                        "DELETE FROM alerts WHERE source LIKE ?",
+                        (f"%{filepath}%",)
+                    )
+                    connection.execute(
+                        "DELETE FROM monitored_files WHERE filepath = ?",
+                        (filepath,)
+                    )
