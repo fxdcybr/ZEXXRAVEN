@@ -1,6 +1,8 @@
 import platform
 import re
 
+from detection.rule_config import get_rule_threshold
+
 _cpu_high_counts = {}
 _cpu_alerted = set()
 
@@ -67,7 +69,7 @@ def analyze_processes(processes):
         active_process_keys.add(process_key)
 
         # PROC-001: Sustained high CPU usage
-        if cpu >= 80:
+        if cpu >= get_rule_threshold("PROC-001", 80):
             _cpu_high_counts[process_key] = (
                 _cpu_high_counts.get(process_key, 0) + 1
             )
@@ -93,7 +95,7 @@ def analyze_processes(processes):
             _cpu_alerted.discard(process_key)
 
         # PROC-002: High memory usage
-        if memory >= 20:
+        if memory >= get_rule_threshold("PROC-002", 20):
             findings.append(create_finding(
                 "PROC-002",
                 "Medium",

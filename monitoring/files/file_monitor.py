@@ -10,7 +10,7 @@ from database.file_db import (
     get_monitored_file,
     get_all_monitored_files
 )
-from alerts.alert_manager import save_alert
+from detection.engine import process_findings
 from config import EXCLUDED_DIRECTORIES, FILE_MONITOR_RECURSIVE
 
 
@@ -85,7 +85,7 @@ class FileMonitorHandler(FileSystemEventHandler):
                         }
                     }
 
-                    alert_result = save_alert(finding)
+                    alert_result = process_findings([finding])["alerts"][0]
 
                     print(f"[!] OFFLINE INTEGRITY CHANGE DETECTED: {filepath}")
                     print(f"    Previous hash: {previous_hash}")
@@ -138,7 +138,7 @@ class FileMonitorHandler(FileSystemEventHandler):
                     }
                 }
 
-                alert_result = save_alert(finding)
+                alert_result = process_findings([finding])["alerts"][0]
 
                 # Mark as deleted to prevent repeat detection
                 update_monitored_file(
@@ -215,7 +215,7 @@ class FileMonitorHandler(FileSystemEventHandler):
                 }
             }
 
-            alert_result = save_alert(finding)
+            alert_result = process_findings([finding])["alerts"][0]
 
             print(f"[!] INTEGRITY CHANGE DETECTED: {event.src_path}")
             print(f"    Previous hash: {old_hash}")
@@ -261,7 +261,7 @@ class FileMonitorHandler(FileSystemEventHandler):
                 }
             }
 
-            alert_result = save_alert(finding)
+            alert_result = process_findings([finding])["alerts"][0]
 
             print(f"[-] File deleted: {event.src_path}")
             print(f"    Alert ID: {alert_result['alert_id']}")
