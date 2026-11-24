@@ -1,115 +1,156 @@
 import platform
+import re
 
 _cpu_high_counts = {}
+_cpu_alerted = set()
+
+SUSPICIOUS_PROCESS_NAMES = {
+    "nc",
+    "ncat",
+    "netcat",
+    "socat",
+    "xmrig",
+    "cryptominer",
+}
+
+SUSPICIOUS_LINUX_PATHS = (
+    "/tmp/",
+    "/var/tmp/",
+    "/dev/shm/",
+)
+
+SUSPICIOUS_COMMAND_PATTERNS = [
+    re.compile(r"\bbash\s+-i\b"),
+    re.compile(r"\bnc(?:at)?\s+.*(?:-e|-c)\s+"),
+    re.compile(r"\bnetcat\s+.*(?:-e|-c)\s+"),
+    re.compile(r"\bsocat\s+.*exec:"),
+    re.compile(r"\bpython(?:3)?\s+-c\s+.*(?:socket|subprocess)"),
+    re.compile(r"\bperl\s+-e\s+.*socket"),
+    re.compile(r"\bphp\s+-r\s+.*(?:socket|fsockopen)"),
+]
+
+
+def create_finding(rule_id, severity, title, description, process, evidence):
+    return {
+        "rule_id": rule_id,
+        "severity": severity,
+        "title": title,
+        "description": description,
+        "pid": process.get("pid"),
+        "process_name": process.get("name") or "unknown",
+        "evidence": evidence,
+    }
+
 
 def analyze_processes(processes):
     findings = []
     is_linux = platform.system() == "Linux"
-
-    suspicious_names = {
-        "nc",
-        "ncat",
-        "netcat",
-        "socat",
-        "xmrig",
-        "cryptominer"
-    }
-
-    suspicious_linux_paths = (
-        "/tmp/",
-        "/var/tmp/",
-        "/dev/shm/"
-    )
+    active_process_keys = set()
 
     for process in processes:
         pid = process.get("pid")
         name = (process.get("name") or "").lower()
         executable = (process.get("executable") or "").lower()
-        cpu = process.get("cpu_percent", 0) or 0
-        memory = process.get("memory_percent", 0) or 0
+        command_line = process.get("command_line") or []
+        command_text = " ".join(command_line).lower() if isinstance(
+            command_line, list
+        ) else str(command_line).lower()
+
+        cpu = process.get("cpu_percent") or 0
+        memory = process.get("memory_percent") or 0
         created = process.get("created")
 
-        # Ignore Windows System Idle Process
         if pid == 0 or name == "system idle process":
             continue
 
-        # Identify a process instance to avoid PID reuse issues
         process_key = (pid, created)
+        active_process_keys.add(process_key)
 
-        # Rule 1: Sustained high CPU usage
+        # PROC-001: Sustained high CPU usage
         if cpu >= 80:
             _cpu_high_counts[process_key] = (
                 _cpu_high_counts.get(process_key, 0) + 1
             )
 
-            if _cpu_high_counts[process_key] == 3:
-                findings.append({
-                    "rule_id": "PROC-001",
-                    "severity": "High",
-                    "title": "Sustained High CPU Usage",
-                    "description": (
-                        f"Process {name} has maintained high CPU usage "
-                        "across multiple monitoring samples."
-                    ),
-                    "pid": pid,
-                    "process_name": name,
-                    "evidence": {
+            if (
+                _cpu_high_counts[process_key] >= 3
+                and process_key not in _cpu_alerted
+            ):
+                _cpu_alerted.add(process_key)
+                findings.append(create_finding(
+                    "PROC-001",
+                    "High",
+                    "Sustained High CPU Usage",
+                    f"Process {name} has maintained high CPU usage across multiple monitoring samples.",
+                    process,
+                    {
                         "cpu_percent": cpu,
-                        "consecutive_samples": 3
-                    }
-                })
+                        "consecutive_samples": _cpu_high_counts[process_key],
+                    },
+                ))
         else:
-            _cpu_high_counts[process_key] = 0
+            _cpu_high_counts.pop(process_key, None)
+            _cpu_alerted.discard(process_key)
 
-        # Rule 2: High memory usage
+        # PROC-002: High memory usage
         if memory >= 20:
-            findings.append({
-                "rule_id": "PROC-002",
-                "severity": "Medium",
-                "title": "High Memory Usage",
-                "description": (
-                    f"Process {name} is consuming a large amount "
-                    "of system memory."
-                ),
-                "pid": pid,
-                "process_name": name,
-                "evidence": {
-                    "memory_percent": memory
-                }
-            })
+            findings.append(create_finding(
+                "PROC-002",
+                "Medium",
+                "High Memory Usage",
+                f"Process {name} is consuming a large amount of system memory.",
+                process,
+                {"memory_percent": memory},
+            ))
 
-        # Rule 3: Potentially suspicious process name
-        if name in suspicious_names:
-            findings.append({
-                "rule_id": "PROC-003",
-                "severity": "Medium",
-                "title": "Potentially Suspicious Process",
-                "description": (
-                    f"Process name '{name}' requires investigation."
-                ),
-                "pid": pid,
-                "process_name": name,
-                "evidence": {
-                    "process_name": name
-                }
-            })
+        # PROC-003: Suspicious process name
+        if name in SUSPICIOUS_PROCESS_NAMES:
+            findings.append(create_finding(
+                "PROC-003",
+                "Medium",
+                "Potentially Suspicious Process",
+                f"Process name '{name}' requires investigation.",
+                process,
+                {"process_name": name},
+            ))
 
-        # Rule 4: Linux process executing from suspicious locations
+        # PROC-004: Linux process executing from suspicious location
         if is_linux and executable:
-            if any(path in executable for path in suspicious_linux_paths):
-                findings.append({
-                    "rule_id": "PROC-004",
-                    "severity": "High",
-                    "title": "Process Executing From Suspicious Location",
-                    "description": (
-                        f"Process {name} is executing from a "
-                        "potentially suspicious directory."
-                    ),
-                    "pid": pid,
-                    "process_name": name,
-                    "evidence": {
-                        "executable": executable
-                    }
-                })
+            if any(path in executable for path in SUSPICIOUS_LINUX_PATHS):
+                findings.append(create_finding(
+                    "PROC-004",
+                    "High",
+                    "Process Executing From Suspicious Location",
+                    f"Process {name} is executing from a potentially suspicious directory.",
+                    process,
+                    {"executable": executable},
+                ))
+
+        # PROC-005: Suspicious command-line pattern
+        if command_text:
+            matched_patterns = [
+                pattern.pattern
+                for pattern in SUSPICIOUS_COMMAND_PATTERNS
+                if pattern.search(command_text)
+            ]
+
+            if matched_patterns:
+                findings.append(create_finding(
+                    "PROC-005",
+                    "High",
+                    "Suspicious Command-Line Activity",
+                    f"Process {name} contains a potentially suspicious command-line pattern.",
+                    process,
+                    {
+                        "command_line": command_text,
+                        "matched_patterns": matched_patterns,
+                    },
+                ))
+
+    # Remove stale process records and prevent PID reuse contamination
+    for process_key in list(_cpu_high_counts):
+        if process_key not in active_process_keys:
+            _cpu_high_counts.pop(process_key, None)
+            _cpu_alerted.discard(process_key)
 
     return findings
