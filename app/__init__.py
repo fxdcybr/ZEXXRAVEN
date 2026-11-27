@@ -12,6 +12,13 @@ from detection.engine import run_detection
 from detection.rule_config import configure_rule, get_rule_settings
 from monitoring.network.connection_monitor import get_network_connections
 from monitoring.processes.process_monitor import get_running_processes
+from response.response_manager import (
+    block_network_ip,
+    get_response_actions,
+    quarantine_file,
+    restore_quarantined_file,
+    terminate_process,
+)
 
 
 def _query_filters():
@@ -149,6 +156,79 @@ def create_app():
             "status": data["status"],
             "message": "Alert status updated successfully",
         }
+
+    @app.route("/response/actions", methods=["GET"])
+    def response_actions():
+        try:
+            results = get_response_actions(request.args.get("limit", 100, type=int))
+        except ValueError as error:
+            return {"error": str(error)}, 400
+        return {"total_actions": len(results), "actions": results}
+
+    @app.route("/response/process/terminate", methods=["POST"])
+    def response_terminate_process():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or "pid" not in data:
+            return {"error": "A JSON object containing pid is required"}, 400
+        try:
+            result = terminate_process(data["pid"], confirm=data.get("confirm") is True)
+        except ValueError as error:
+            return {"error": str(error)}, 400
+        except (OSError, PermissionError) as error:
+            return {"error": str(error)}, 403
+        return result
+
+    @app.route("/response/files/quarantine", methods=["POST"])
+    def response_quarantine_file():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or not data.get("filepath"):
+            return {"error": "A JSON object containing filepath is required"}, 400
+        try:
+            result = quarantine_file(data["filepath"], confirm=data.get("confirm") is True)
+        except ValueError as error:
+            return {"error": str(error)}, 400
+        except (OSError, PermissionError) as error:
+            return {"error": str(error)}, 400
+        return result
+
+    @app.route("/response/files/restore", methods=["POST"])
+    def response_restore_file():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or "action_id" not in data:
+            return {"error": "A JSON object containing action_id is required"}, 400
+        try:
+            result = restore_quarantined_file(data["action_id"], confirm=data.get("confirm") is True)
+        except ValueError as error:
+            return {"error": str(error)}, 400
+        except (OSError, FileExistsError) as error:
+            return {"error": str(error)}, 400
+        return result
+
+    @app.route("/response/network/block", methods=["POST"])
+    def response_block_network():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or not data.get("ip"):
+            return {"error": "A JSON object containing ip is required"}, 400
+        try:
+            result = block_network_ip(data["ip"], confirm=data.get("confirm") is True)
+        except ValueError as error:
+            return {"error": str(error)}, 400
+        except OSError as error:
+            return {"error": str(error)}, 403
+        return result
+
+    @app.route("/response/network/unblock", methods=["POST"])
+    def response_unblock_network():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or not data.get("ip"):
+            return {"error": "A JSON object containing ip is required"}, 400
+        try:
+            result = block_network_ip(data["ip"], confirm=data.get("confirm") is True, unblock=True)
+        except ValueError as error:
+            return {"error": str(error)}, 400
+        except OSError as error:
+            return {"error": str(error)}, 403
+        return result
 
     @app.route("/events", methods=["GET"])
     def events():
