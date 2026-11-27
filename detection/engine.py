@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from alerts.alert_manager import save_alert
 from detection.network_rules import analyze_network_connections
 from detection.process_rules import analyze_processes
+from detection.custom_rule_engine import evaluate_custom_rules
 from detection.rule_config import (
     get_rule_config,
     is_rule_enabled,
@@ -129,6 +130,19 @@ def correlate_findings(findings):
 
 
 def process_findings(findings, persist=True):
+    findings = list(findings)
+    fim_events = []
+    for item in findings:
+        if str(item.get("category", "")).casefold() in {"fim", "file integrity"} or "filepath" in (item.get("evidence") or {}):
+            evidence = item.get("evidence") or {}
+            fim_events.append({
+                "title": item.get("title"), "source": item.get("source"),
+                "description": item.get("description"),
+                "filepath": evidence.get("filepath") or item.get("filepath"),
+                "event": item.get("title"),
+            })
+    if fim_events:
+        findings.extend(evaluate_custom_rules("File Integrity", fim_events))
     normalized = []
     disabled = 0
     for finding in findings:
@@ -166,8 +180,10 @@ def run_detection(processes=None, connections=None, file_findings=None, persist=
     findings = []
     if processes:
         findings.extend(analyze_processes(processes))
+        findings.extend(evaluate_custom_rules("Process", processes))
     if connections:
         findings.extend(analyze_network_connections(connections))
+        findings.extend(evaluate_custom_rules("Network", connections))
     findings.extend(file_findings)
     result = process_findings(findings, persist=persist)
     result["processes_analyzed"] = len(processes)

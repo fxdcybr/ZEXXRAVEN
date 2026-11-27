@@ -45,3 +45,5 @@ dist/
 .DS_Store
 Thumbs.db
 desktop.ini
+# User-created custom detection rules (runtime data)
+config/custom_detection_rules.json

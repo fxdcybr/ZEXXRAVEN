@@ -1,0 +1,36 @@
+ZEXXRAVEN — BATCH 7 SETUP
+
+1. Merge the ZIP contents into the existing ZEXXRAVEN project root.
+2. Replace matching files when prompted. Do not replace the whole project folder.
+3. Install the updated dependencies:
+   python -m pip install -r requirements.txt
+4. Start the application:
+   python run.py
+5. Open the dashboard:
+   http://127.0.0.1:5000/dashboard
+
+PDF REPORTS
+- Standard PDF reports work locally and do not require internet access.
+- ReportLab is installed through requirements.txt.
+- Use the Reports page to select a 7, 14, 30 or 90 day reporting window.
+
+OPTIONAL GEMINI ANALYSIS
+- Set GEMINI_API_KEY in the environment before starting the application.
+- Optional model override: GEMINI_MODEL (default: gemini-2.0-flash).
+- In PowerShell for the current terminal:
+    $env:GEMINI_API_KEY = "YOUR_API_KEY"
+- In Kali/Linux for the current terminal:
+    export GEMINI_API_KEY="YOUR_API_KEY"
+- Restart the app after setting the variable.
+- AI analysis is advisory. The report generator sends only sanitized incident
+  metadata (alert title/severity/category/rule/status/timestamp and response
+  action type/result/timestamp). It does not send usernames, command lines,
+  executable paths, raw event details or file contents.
+- If the key is absent or the API fails, the standard PDF is still generated.
+
+DASHBOARD AREAS
+Overview, Alerts, Processes, File Integrity, Network, Response Center,
+Event Logs, Detection Rules and Reports.
+
+The dashboard is intended for local use. Keep the Flask server bound to
+127.0.0.1 unless you deliberately configure and secure remote access.

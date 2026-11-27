@@ -1,4 +1,4 @@
-from flask import Flask, request
+from flask import Flask, request, render_template, send_file
 
 from alerts.alert_manager import (
     acknowledge_alert,
@@ -8,8 +8,16 @@ from alerts.alert_manager import (
 )
 from alerts.event_manager import get_events
 from database.db import initialize_database
+from dashboard.dashboard_service import get_dashboard_summary, get_file_activity, get_monitored_files
+from reports.report_generator import generate_pdf_report
 from detection.engine import run_detection
 from detection.rule_config import configure_rule, get_rule_settings
+from detection.rule_catalog import get_rule_catalog, get_rule_details
+from detection.custom_rule_manager import (
+    create_custom_rule, delete_custom_rule, get_custom_rule,
+    list_custom_rules, update_custom_rule,
+)
+from detection.custom_rule_engine import evaluate_custom_rule_sample
 from monitoring.network.connection_monitor import get_network_connections
 from monitoring.processes.process_monitor import get_running_processes
 from response.response_manager import (
@@ -45,6 +53,46 @@ def create_app():
             "message": "Linux Host-Based Detection and Response System",
         }
 
+    @app.route("/dashboard")
+    def dashboard_page():
+        return render_template("dashboard.html")
+
+    @app.route("/dashboard/summary")
+    def dashboard_summary():
+        return get_dashboard_summary()
+
+    @app.route("/dashboard/files")
+    def dashboard_files():
+        try:
+            results = get_file_activity(request.args.get("limit", 100, type=int))
+        except ValueError as error:
+            return {"error": str(error)}, 400
+        return {"total_events": len(results), "events": results}
+
+    @app.route("/dashboard/files/baseline")
+    def dashboard_file_baseline():
+        try:
+            results = get_monitored_files(request.args.get("limit", 200, type=int))
+        except ValueError as error:
+            return {"error": str(error)}, 400
+        return {"total_files": len(results), "files": results}
+
+    @app.route("/reports/generate")
+    def generate_report():
+        days = request.args.get("days", 7, type=int)
+        include_ai = request.args.get("ai", "false").lower() in {"1", "true", "yes"}
+        try:
+            pdf, report_data = generate_pdf_report(days=days, include_ai=include_ai)
+        except ValueError as error:
+            return {"error": str(error)}, 400
+        except RuntimeError as error:
+            return {"error": str(error)}, 503
+        except Exception:
+            app.logger.exception("Unable to generate security report")
+            return {"error": "Unable to generate security report"}, 500
+        filename = f"zexxraven_security_report_{days}d.pdf"
+        return send_file(pdf, mimetype="application/pdf", as_attachment=True, download_name=filename)
+
     @app.route("/health")
     def health():
         return {"status": "healthy", "detection_engine": "active"}
@@ -58,7 +106,7 @@ def create_app():
     def network():
         return get_network_connections()
 
-    @app.route("/scan/processes")
+    @app.route("/scan/processes", methods=["GET", "POST"])
     def scan_processes():
         process_list = get_running_processes()
         result = run_detection(processes=process_list)
@@ -93,6 +141,18 @@ def create_app():
     def detection_rules():
         return {"rules": get_rule_settings()}
 
+    @app.route("/detection/rules/catalog", methods=["GET"])
+    def detection_rule_catalog():
+        return {"rules": get_rule_catalog()}
+
+    @app.route("/detection/rules/<rule_id>", methods=["GET"])
+    def detection_rule_detail(rule_id):
+        details = get_rule_details(rule_id)
+        if details is None:
+            return {"error": "Detection rule not found"}, 404
+        details["configuration"] = get_rule_settings().get(rule_id, {})
+        return {"rule": details}
+
     @app.route("/detection/rules/<rule_id>", methods=["PUT"])
     def update_detection_rule(rule_id):
         data = request.get_json(silent=True)
@@ -114,6 +174,60 @@ def create_app():
             app.logger.exception("Unable to save detection rule configuration")
             return {"error": "Unable to persist rule configuration"}, 500
         return {"rule_id": rule_id, "configuration": updated}
+
+    @app.route("/detection/custom-rules", methods=["GET"])
+    def list_custom_detection_rules():
+        return {"rules": list_custom_rules()}
+
+    @app.route("/detection/custom-rules", methods=["POST"])
+    def create_custom_detection_rule():
+        data = request.get_json(silent=True)
+        try:
+            rule = create_custom_rule(data)
+        except ValueError as error:
+            return {"error": str(error)}, 400
+        except OSError:
+            app.logger.exception("Unable to persist custom detection rule")
+            return {"error": "Unable to save custom rule"}, 500
+        return {"rule": rule}, 201
+
+    @app.route("/detection/custom-rules/<rule_id>", methods=["PUT"])
+    def update_custom_detection_rule(rule_id):
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or not data:
+            return {"error": "A JSON object is required"}, 400
+        try:
+            rule = update_custom_rule(rule_id, data)
+        except ValueError as error:
+            return {"error": str(error)}, 400
+        except OSError:
+            app.logger.exception("Unable to persist custom detection rule")
+            return {"error": "Unable to save custom rule"}, 500
+        if rule is None:
+            return {"error": "Custom rule not found"}, 404
+        return {"rule": rule}
+
+    @app.route("/detection/custom-rules/<rule_id>", methods=["DELETE"])
+    def delete_custom_detection_rule(rule_id):
+        try:
+            deleted = delete_custom_rule(rule_id)
+        except OSError:
+            app.logger.exception("Unable to persist custom detection rule deletion")
+            return {"error": "Unable to delete custom rule"}, 500
+        if not deleted:
+            return {"error": "Custom rule not found"}, 404
+        return {"deleted": True, "rule_id": rule_id}
+
+    @app.route("/detection/custom-rules/test", methods=["POST"])
+    def test_custom_detection_rule():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or not isinstance(data.get("rule"), dict) or not isinstance(data.get("event"), dict):
+            return {"error": "rule and event JSON objects are required"}, 400
+        try:
+            result = evaluate_custom_rule_sample(data["rule"], data["event"])
+        except ValueError as error:
+            return {"error": str(error)}, 400
+        return result
 
     @app.route("/alerts", methods=["GET"])
     def alerts():

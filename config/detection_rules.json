@@ -1,0 +1,76 @@
+{
+    "PROC-001": {
+        "enabled": true,
+        "severity": "High",
+        "threshold": 80
+    },
+    "PROC-002": {
+        "enabled": true,
+        "severity": "Medium",
+        "threshold": 20
+    },
+    "PROC-003": {
+        "enabled": true,
+        "severity": "Medium"
+    },
+    "PROC-004": {
+        "enabled": true,
+        "severity": "High"
+    },
+    "PROC-005": {
+        "enabled": true,
+        "severity": "High"
+    },
+    "NET-001": {
+        "enabled": true,
+        "severity": "High"
+    },
+    "NET-002": {
+        "enabled": true,
+        "severity": "Low"
+    },
+    "NET-003": {
+        "enabled": true,
+        "severity": "Medium"
+    },
+    "NET-004": {
+        "enabled": true,
+        "severity": "Low"
+    },
+    "NET-005": {
+        "enabled": true,
+        "severity": "High"
+    },
+    "NET-006": {
+        "enabled": true,
+        "severity": "Low"
+    },
+    "NET-007": {
+        "enabled": true,
+        "severity": "Low"
+    },
+    "NET-008": {
+        "enabled": true,
+        "severity": "Medium"
+    },
+    "NET-009": {
+        "enabled": true,
+        "severity": "Medium"
+    },
+    "FIM-001": {
+        "enabled": true,
+        "severity": "Medium"
+    },
+    "FIM-002": {
+        "enabled": true,
+        "severity": "Low"
+    },
+    "FIM-003": {
+        "enabled": true,
+        "severity": "Medium"
+    },
+    "FIM-004": {
+        "enabled": true,
+        "severity": "Medium"
+    }
+}

@@ -1,0 +1,17 @@
+ZEXXRAVEN — GEMINI REPORT INTEGRATION
+
+1. Merge this overlay into your existing ZEXXRAVEN project root.
+2. Replace reports/report_generator.py and add tests/test_gemini_reports_batch7.py.
+3. Copy .env.example to .env in the project root.
+4. Put your Google AI Studio API key in .env:
+       GEMINI_API_KEY=your_key_here
+       GEMINI_MODEL=gemini-3.5-flash
+5. Keep .env private. It is already excluded by .gitignore.
+6. Restart Flask after editing .env.
+7. Open Dashboard > Reports, select a reporting window, tick "Include Gemini AI analysis", and generate the PDF.
+
+The report always collects data and generates locally. Gemini is optional. If the key is missing, the API rejects the request, quota is exhausted, or the network is unavailable, the PDF still generates and explains that AI analysis was unavailable.
+
+Privacy: Gemini receives an allowlisted subset of alert metadata and response action metadata only. Usernames, process command lines, executable paths, file paths, file contents and raw event descriptions are excluded.
+
+The API uses Google's documented generateContent REST endpoint and sends the API key in the x-goog-api-key header. Default model: gemini-3.5-flash. Override with GEMINI_MODEL if needed.
