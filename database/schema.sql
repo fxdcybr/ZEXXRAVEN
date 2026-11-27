@@ -5,7 +5,10 @@ CREATE TABLE IF NOT EXISTS events (
     severity TEXT DEFAULT 'Info',
     source TEXT,
     description TEXT,
-    details TEXT
+    details TEXT,
+    alert_id INTEGER,
+    rule_id TEXT,
+    category TEXT
 );
 
 CREATE TABLE IF NOT EXISTS alerts (
@@ -15,7 +18,11 @@ CREATE TABLE IF NOT EXISTS alerts (
     description TEXT,
     severity TEXT NOT NULL,
     source TEXT,
-    status TEXT DEFAULT 'New'
+    status TEXT DEFAULT 'New',
+    rule_id TEXT,
+    category TEXT,
+    acknowledged_at TEXT,
+    resolved_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS monitored_files (
