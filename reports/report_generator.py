@@ -81,7 +81,7 @@ def generate_ai_analysis(data):
     if not api_key:
         return None, "Gemini is not configured. Add GEMINI_API_KEY to your .env file."
 
-    model = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip()
+    model = os.getenv("GEMINI_MODEL", "").strip() or DEFAULT_GEMINI_MODEL
     if not model or any(ch.isspace() for ch in model):
         return None, "Gemini model configuration is invalid. Check the configured model ID."
 
