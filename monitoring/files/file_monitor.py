@@ -1,5 +1,4 @@
 import os
-import time
 from pathlib import Path
 from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
@@ -272,24 +271,76 @@ class FileMonitorHandler(FileSystemEventHandler):
             print(f"[-] File deleted: {event.src_path}")
 
 
+    def on_moved(self, event):
+        """Track files saved through atomic temp-file rename operations."""
+        if event.is_directory or self.is_excluded(event.dest_path):
+            return
+
+        destination = event.dest_path
+        file_hash = calculate_file_hash(destination)
+        if not file_hash:
+            return
+
+        self.file_hashes[destination] = file_hash
+        update_monitored_file(destination, file_hash)
+        record_file_event(
+            "Created",
+            destination,
+            details={
+                "hash": file_hash,
+                "origin": "filesystem_move",
+                "source_path": event.src_path
+            }
+        )
+        print(f"[+] File created through move: {destination}")
+
+
+
 def start_file_monitor(directory):
+    """Start one non-blocking watchdog observer for a monitored directory."""
+    directory = Path(directory).expanduser()
+
+    if not directory.is_dir():
+        print(f"[!] FIM directory unavailable; skipping: {directory}")
+        return None
+
     handler = FileMonitorHandler()
     handler.establish_baseline(directory)
 
     observer = Observer()
     observer.schedule(
         handler,
-        directory,
+        str(directory),
         recursive=FILE_MONITOR_RECURSIVE
     )
     observer.start()
 
     print(f"[*] Monitoring directory: {directory}")
+    return observer
 
-    try:
-        while True:
-            time.sleep(1)
-    except KeyboardInterrupt:
+
+def start_file_monitors(directories):
+    """Start observers for all configured directories and return them."""
+    observers = []
+
+    for directory in directories:
+        try:
+            observer = start_file_monitor(directory)
+            if observer is not None:
+                observers.append(observer)
+        except Exception as error:
+            print(f"[!] Unable to start FIM for {directory}: {error}")
+
+    return observers
+
+
+def stop_file_monitors(observers):
+    """Stop and join all observers started by start_file_monitors()."""
+    for observer in observers:
         observer.stop()
 
-    observer.join()
+    for observer in observers:
+        observer.join()
+
+    if observers:
+        print("[*] File Integrity Monitoring stopped.")

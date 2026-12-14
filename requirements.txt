@@ -3,4 +3,3 @@ psutil
 watchdog
 python-dotenv
 reportlab
-pytest
