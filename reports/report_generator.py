@@ -1,3 +1,4 @@
+
 """Local ZEXXRAVEN PDF reporting with optional Gemini-assisted analysis."""
 import json
 import os
@@ -79,9 +80,11 @@ def generate_ai_analysis(data):
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         return None, "Gemini is not configured. Add GEMINI_API_KEY to your .env file."
+
     model = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip()
-    if not model or any(ch.isspace() for ch in model) or "/" in model or ":" in model:
-        return None, "Gemini model configuration is invalid. Use a model ID such as gemini-3.5-flash."
+    if not model or any(ch.isspace() for ch in model):
+        return None, "Gemini model configuration is invalid. Check the configured model ID."
+
     safe_data = _sanitize_for_ai(data)
     prompt = (
         "You are assisting with a defensive Linux host security report for ZEXXRAVEN. "
