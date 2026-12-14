@@ -1,42 +1,57 @@
-# Python cache
+# Python bytecode and caches
 __pycache__/
 *.py[cod]
 *$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
 # Virtual environments
-venv/
 .venv/
+venv/
 env/
+ENV/
 
-# Environment variables and secrets
+# Secrets and local environment configuration
 .env
 .env.*
 !.env.example
 
-# IDE
+# IDE and editor files
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.json
+.idea/
+*.swp
+*.swo
 
-# Logs
+# Logs and runtime output
 *.log
 logs/
+*.pid
 
-# Database files
+# Local databases and database sidecars
 *.db
 *.sqlite
 *.sqlite3
+*.db-journal
+*.sqlite-journal
 
-# Generated reports
+# Runtime user-created rules/configuration
+config/custom_detection_rules.json
+config/runtime/
+
+# Generated reports and exports
 reports/generated/
+reports/output/
 *.pdf
 
-# Testing and coverage
-.pytest_cache/
+# Coverage and test artifacts
 .coverage
+.coverage.*
 htmlcov/
 
-# Build artifacts
+# Build and packaging artifacts
 build/
 dist/
 *.egg-info/
@@ -45,5 +60,8 @@ dist/
 .DS_Store
 Thumbs.db
 desktop.ini
-# User-created custom detection rules (runtime data)
-config/custom_detection_rules.json
+
+# Local archives and temporary files
+*.zip
+*.tmp
+*.bak
