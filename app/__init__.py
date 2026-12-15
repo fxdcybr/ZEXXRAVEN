@@ -24,6 +24,7 @@ from monitoring.network.packet_monitor import (
     get_packet_monitor_status,
 )
 from monitoring.processes.process_monitor import get_running_processes
+from monitoring.detection_scheduler import get_detection_scheduler_status
 from response.response_manager import (
     block_network_ip,
     get_response_actions,
@@ -99,7 +100,7 @@ def create_app():
 
     @app.route("/health")
     def health():
-        return {"status": "healthy", "detection_engine": "active"}
+        return {"status": "healthy", "detection_engine": "active", "automatic_detection": get_detection_scheduler_status()}
 
     @app.route("/processes")
     def processes():
@@ -130,7 +131,6 @@ def create_app():
         network_result = get_network_connections()
         result = run_detection(
             connections=network_result["connections"],
-            network_findings=drain_port_scan_findings(),
         )
         result["collection_errors"] = network_result["errors"]
         result["packet_monitor"] = get_packet_monitor_status()
@@ -143,7 +143,6 @@ def create_app():
         result = run_detection(
             processes=process_list,
             connections=network_result["connections"],
-            network_findings=drain_port_scan_findings(),
         )
         result["collection_errors"] = network_result["errors"]
         result["packet_monitor"] = get_packet_monitor_status()
