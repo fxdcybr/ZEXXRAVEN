@@ -100,8 +100,9 @@ def detect_scanning_tool(connection):
         return create_finding(
             "NET-003",
             "Network Scanning Tool Activity",
-            "Medium",
-            f"Network activity associated with scanning tool: {process_name}",
+            "Low",
+            f"Network activity associated with scanning tool: {process_name}. "
+            "Tool presence is an indicator only; verify whether the scan was authorized.",
             connection,
             "Network Discovery",
         )

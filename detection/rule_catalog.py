@@ -131,6 +131,15 @@ RULE_CATALOG = {
         "investigation": ["Verify the process executable, PID, owner, and service configuration.", "Check whether the port mapping is appropriate for this host."],
         "response": ["Investigate before stopping the service; legitimate deployments may use nonstandard process names."]
     },
+    "NET-010": {
+        "name": "Inbound TCP Port Scan Detection", "category": "Network",
+        "description": "Detects a source that sends initial TCP SYN packets to multiple distinct local ports within a configurable time window.",
+        "purpose": "Identify rapid port-enumeration behaviour against the monitored host, including attempts to closed ports.",
+        "logic": "Counts distinct destination TCP ports per source and destination IP pair within a rolling time window. A finding is raised when the configured threshold is reached.",
+        "example": "One source sends TCP SYN packets to at least eight distinct ports on this host within ten seconds.",
+        "investigation": ["Verify the source IP and whether the scan was authorized.", "Review the destination ports and corresponding host services.", "Correlate with firewall, authentication, and endpoint events."],
+        "response": ["Treat the event as scanning behaviour, not proof of compromise.", "Block the source only when the activity is unauthorized and blocking is approved."]
+    },
     "FIM-001": {
         "name": "Monitored File Modified", "category": "File Integrity",
         "description": "Detects a content change to a file tracked by the File Integrity Monitoring baseline.",

@@ -173,10 +173,11 @@ def process_findings(findings, persist=True):
     }
 
 
-def run_detection(processes=None, connections=None, file_findings=None, persist=True):
+def run_detection(processes=None, connections=None, file_findings=None, network_findings=None, persist=True):
     processes = processes or []
     connections = connections or []
     file_findings = file_findings or []
+    network_findings = network_findings or []
     findings = []
     if processes:
         findings.extend(analyze_processes(processes))
@@ -184,6 +185,7 @@ def run_detection(processes=None, connections=None, file_findings=None, persist=
     if connections:
         findings.extend(analyze_network_connections(connections))
         findings.extend(evaluate_custom_rules("Network", connections))
+    findings.extend(network_findings)
     findings.extend(file_findings)
     result = process_findings(findings, persist=persist)
     result["processes_analyzed"] = len(processes)
@@ -192,6 +194,7 @@ def run_detection(processes=None, connections=None, file_findings=None, persist=
         source for source, count in (
             ("process", len(processes)),
             ("network", len(connections)),
+            ("network_packet", len(network_findings)),
             ("file", len(file_findings)),
         ) if count
     ]

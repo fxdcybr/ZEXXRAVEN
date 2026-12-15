@@ -3,3 +3,4 @@ psutil
 watchdog
 python-dotenv
 reportlab
+scapy

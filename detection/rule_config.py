@@ -14,13 +14,14 @@ RULE_DEFAULTS = {
     "PROC-005": {"enabled": True, "severity": "High"},
     "NET-001": {"enabled": True, "severity": "High"},
     "NET-002": {"enabled": True, "severity": "Low"},
-    "NET-003": {"enabled": True, "severity": "Medium"},
+    "NET-003": {"enabled": True, "severity": "Low"},
     "NET-004": {"enabled": True, "severity": "Low"},
     "NET-005": {"enabled": True, "severity": "High"},
     "NET-006": {"enabled": True, "severity": "Low"},
     "NET-007": {"enabled": True, "severity": "Low"},
     "NET-008": {"enabled": True, "severity": "Medium"},
     "NET-009": {"enabled": True, "severity": "Medium"},
+    "NET-010": {"enabled": True, "severity": "High", "threshold": 8, "window_seconds": 10},
     "FIM-001": {"enabled": True, "severity": "Medium"},
     "FIM-002": {"enabled": True, "severity": "Medium"},
     "FIM-003": {"enabled": True, "severity": "Medium"},
@@ -64,7 +65,7 @@ def get_rule_threshold(rule_id, default=None):
     return get_rule_config(rule_id).get("threshold", default)
 
 
-def configure_rule(rule_id, enabled=None, severity=None, threshold=None):
+def configure_rule(rule_id, enabled=None, severity=None, threshold=None, window_seconds=None):
     if rule_id not in RULE_DEFAULTS:
         raise ValueError(f"Unknown rule ID: {rule_id}")
     updated = _RULE_SETTINGS[rule_id].copy()
@@ -78,13 +79,23 @@ def configure_rule(rule_id, enabled=None, severity=None, threshold=None):
             raise ValueError(f"Invalid severity: {severity}")
         updated["severity"] = normalized
     if threshold is not None:
-        if rule_id not in {"PROC-001", "PROC-002"}:
+        if rule_id not in {"PROC-001", "PROC-002", "NET-010"}:
             raise ValueError(f"Rule {rule_id} does not support a threshold")
         if isinstance(threshold, bool) or not isinstance(threshold, (int, float)):
             raise ValueError("threshold must be numeric")
-        if not 0 <= threshold <= 100:
+        if rule_id in {"PROC-001", "PROC-002"} and not 0 <= threshold <= 100:
             raise ValueError("threshold must be between 0 and 100")
-        updated["threshold"] = threshold
+        if rule_id == "NET-010" and not 3 <= threshold <= 100:
+            raise ValueError("NET-010 threshold must be between 3 and 100")
+        updated["threshold"] = int(threshold) if rule_id == "NET-010" else threshold
+    if window_seconds is not None:
+        if rule_id != "NET-010":
+            raise ValueError(f"Rule {rule_id} does not support a time window")
+        if isinstance(window_seconds, bool) or not isinstance(window_seconds, (int, float)):
+            raise ValueError("window_seconds must be an integer")
+        if not 1 <= window_seconds <= 120:
+            raise ValueError("window_seconds must be between 1 and 120")
+        updated["window_seconds"] = int(window_seconds)
     _RULE_SETTINGS[rule_id] = updated
     _save_settings()
     return updated.copy()

@@ -19,6 +19,10 @@ from detection.custom_rule_manager import (
 )
 from detection.custom_rule_engine import evaluate_custom_rule_sample
 from monitoring.network.connection_monitor import get_network_connections
+from monitoring.network.packet_monitor import (
+    drain_port_scan_findings,
+    get_packet_monitor_status,
+)
 from monitoring.processes.process_monitor import get_running_processes
 from response.response_manager import (
     block_network_ip,
@@ -104,7 +108,9 @@ def create_app():
 
     @app.route("/network")
     def network():
-        return get_network_connections()
+        result = get_network_connections()
+        result["packet_monitor"] = get_packet_monitor_status()
+        return result
 
     @app.route("/scan/processes", methods=["GET", "POST"])
     def scan_processes():
@@ -122,8 +128,12 @@ def create_app():
     @app.route("/scan/network")
     def scan_network():
         network_result = get_network_connections()
-        result = run_detection(connections=network_result["connections"])
+        result = run_detection(
+            connections=network_result["connections"],
+            network_findings=drain_port_scan_findings(),
+        )
         result["collection_errors"] = network_result["errors"]
+        result["packet_monitor"] = get_packet_monitor_status()
         return result
 
     @app.route("/scan")
@@ -133,8 +143,10 @@ def create_app():
         result = run_detection(
             processes=process_list,
             connections=network_result["connections"],
+            network_findings=drain_port_scan_findings(),
         )
         result["collection_errors"] = network_result["errors"]
+        result["packet_monitor"] = get_packet_monitor_status()
         return result
 
     @app.route("/detection/rules", methods=["GET"])
@@ -158,7 +170,7 @@ def create_app():
         data = request.get_json(silent=True)
         if not isinstance(data, dict) or not data:
             return {"error": "A JSON object with rule settings is required"}, 400
-        allowed_fields = {"enabled", "severity", "threshold"}
+        allowed_fields = {"enabled", "severity", "threshold", "window_seconds"}
         if set(data) - allowed_fields:
             return {"error": "Unsupported rule configuration field"}, 400
         try:
@@ -167,6 +179,7 @@ def create_app():
                 enabled=data.get("enabled"),
                 severity=data.get("severity"),
                 threshold=data.get("threshold"),
+                window_seconds=data.get("window_seconds"),
             )
         except ValueError as error:
             return {"error": str(error)}, 400

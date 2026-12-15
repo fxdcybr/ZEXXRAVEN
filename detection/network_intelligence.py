@@ -55,7 +55,7 @@ CONTEXTUAL_TOOLS = {
 SCANNING_TOOLS = {
     # Network discovery and port scanners
     "nmap", "masscan", "zmap", "rustscan", "naabu",
-    "netdiscover", "arp-scan", "fping", "ping",
+    "netdiscover", "arp-scan", "fping",
     "hping3", "nping", "unicornscan", "angryip", "ipscan",
 
     # Web and application scanners
